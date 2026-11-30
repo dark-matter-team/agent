@@ -13,11 +13,13 @@ builder.Services.AddSingleton<RoadmapJobStore>();
 builder.Services.AddHostedService<RoadmapWorker>();
 builder.Services.ConfigureHttpJsonOptions(o => RoadmapJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 
 builder.Services.AddOptions<ServiceOptions>()
     .Bind(builder.Configuration.GetSection(ServiceOptions.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+builder.Services.AddSingleton<GenerationSlots>();
 
 // Every generation costs money — limit how often it can be started.
 // Once there is authentication, limit per user id instead of per IP.
@@ -40,6 +42,9 @@ app.UseExceptionHandler(errors => errors.Run(ctx =>
 
 if (app.Environment.IsDevelopment())
 {
+    // OpenAPI document of the contract: /openapi/v1.json.
+    app.MapOpenApi();
+
     // Demo page (wwwroot/index.html) to try the agent in a browser.
     // Not served in production: the real frontend lives elsewhere.
     app.UseDefaultFiles();
@@ -67,27 +72,39 @@ app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/v1"), v1 => v1.UseMiddl
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-var roadmaps = app.MapGroup("/api/roadmaps");
+// The API the backend uses (ai-service-contract.md).
+app.MapGenerateEndpoint();
 
-// Start a generation. Responds immediately (202) — fetch the roadmap with GET.
-roadmaps.MapPost("/", (UserProfile profile, RoadmapJobStore store) =>
+// The older job API below only serves the demo page; the backend does not use it.
+if (app.Environment.IsDevelopment())
 {
-    var errors = ProfileValidation.Validate(profile);
-    if (errors.Count > 0)
-    {
-        return Results.ValidationProblem(errors);
-    }
-
-    var job = store.Enqueue(profile);
-    return job is null
-        ? Results.Problem("The service is busy, please try again in a minute.", statusCode: StatusCodes.Status503ServiceUnavailable)
-        : Results.Accepted($"/api/roadmaps/{job.Id}", job);
-}).RequireRateLimiting("generate");
-
-// Status and result. The client polls until status is done or failed.
-roadmaps.MapGet("/{id:guid}", (Guid id, RoadmapJobStore store) =>
-    store.Get(id) is { } job ? Results.Ok(job) : Results.NotFound());
+    MapDemoJobs(app);
+}
 
 app.Run();
+
+static void MapDemoJobs(WebApplication app)
+{
+    var roadmaps = app.MapGroup("/api/roadmaps");
+
+    // Start a generation. Responds immediately (202) — fetch the roadmap with GET.
+    roadmaps.MapPost("/", (UserProfile profile, RoadmapJobStore store) =>
+    {
+        var errors = ProfileValidation.Validate(profile);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var job = store.Enqueue(profile);
+        return job is null
+            ? Results.Problem("The service is busy, please try again in a minute.", statusCode: StatusCodes.Status503ServiceUnavailable)
+            : Results.Accepted($"/api/roadmaps/{job.Id}", job);
+    }).RequireRateLimiting("generate");
+
+    // Status and result. The client polls until status is done or failed.
+    roadmaps.MapGet("/{id:guid}", (Guid id, RoadmapJobStore store) =>
+        store.Get(id) is { } job ? Results.Ok(job) : Results.NotFound());
+}
 
 public partial class Program;
