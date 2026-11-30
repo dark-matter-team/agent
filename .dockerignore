@@ -1,0 +1,20 @@
+# Local secrets must never get into an image: on Azure they come from environment variables.
+**/appsettings.Development.json
+**/secrets.json
+**/.env
+
+# Build output and tooling
+**/bin/
+**/obj/
+.git/
+.vs/
+.idea/
+.claude/
+**/*.user
+
+# Not needed to run the service
+tests/
+samples/
+scripts/
+src/Roadmap.Cli/
+README.md

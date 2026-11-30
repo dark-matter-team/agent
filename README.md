@@ -21,6 +21,21 @@ dotnet run --project src/Roadmap.Api
 ```
 `src/Roadmap.Api/Roadmap.Api.http` has sample calls. Locally the service key is `local-dev-key` (`appsettings.Development.json`); the backend's `Ai:ApiKey` must be the same.
 
+## Docker
+```bash
+docker build -t nodus-ai .
+docker run -p 8080:8080 \
+  -e Service__ApiKey=<shared key> \
+  -e Agent__OpenAICompatible__ApiKey=<AI Studio key> \
+  -e Agent__Tavily__ApiKey=<Tavily key> \
+  nodus-ai
+curl localhost:8080/health
+```
+- The image runs as Production on port 8080 (non-root). `appsettings.Development.json` is not in the image.
+- `Service__ApiKey` is required: without it the container stops at startup with an options validation error.
+- Azure Container Apps (KNU-91): internal ingress on port 8080, health probes on `/health`, one replica. The same environment variables, with the keys as container app secrets.
+- Try it without model keys: add `-e Agent__Provider=Fake`.
+
 ## Settings
 | Setting | Default | What it does |
 |---|---|---|
