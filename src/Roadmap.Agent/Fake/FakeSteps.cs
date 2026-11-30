@@ -35,7 +35,7 @@ public sealed class FakeRoadmapBuilder : IRoadmapBuilder
         await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
         var profile = request.Profile;
 
-        RoadmapNode Node(string id, string title, string[] pre, int hours, string skillHint) =>
+        RoadmapNode Node(string id, string title, string[] pre, int hours, string skillHint, NodeCategory category = NodeCategory.Theory) =>
             new()
             {
                 Id = id,
@@ -45,6 +45,8 @@ public sealed class FakeRoadmapBuilder : IRoadmapBuilder
                 Prerequisites = pre,
                 EstimatedHours = StatusFor(profile, skillHint) == NodeStatus.Known ? 0 : hours,
                 Why = $"Needed for the goal \"{profile.Goal}\".",
+                Category = category,
+                Steps = [$"Read an introduction to \"{title}\"", $"Practice \"{title}\" for an hour", "Write a short summary"],
                 Resources = id == "git"
                     ? [new LearningResource { Title = "Pro Git", Url = "https://git-scm.com/book/en/v2", Type = "book", Free = true }]
                     : [],
@@ -53,13 +55,14 @@ public sealed class FakeRoadmapBuilder : IRoadmapBuilder
         var draft = new RoadmapDraft
         {
             Summary = $"Path to \"{profile.Goal}\" at {profile.HoursPerWeek} h/week.",
+            Tags = ["demo", "programming"],
             Nodes =
             [
                 Node("git", "Git and working with repositories", [], 8, "git"),
-                Node("python-basics", "Python basics", [], 30, "python"),
-                Node("sql-basics", "SQL basics", [], 20, "sql"),
-                Node("core-skill", $"Core tools: {profile.Goal}", ["python-basics", "sql-basics"], 40, "-"),
-                Node("pet-project", "Portfolio pet project", ["git", "core-skill"], 30, "-"),
+                Node("python-basics", "Python basics", ["git"], 30, "python"),
+                Node("sql-basics", "SQL basics", ["git"], 20, "sql"),
+                Node("core-skill", $"Core tools: {profile.Goal}", ["python-basics"], 40, "-", NodeCategory.Practice),
+                Node("pet-project", "Portfolio pet project", ["core-skill"], 30, "-", NodeCategory.Project),
                 Node("job-search", "Resume and interviews", ["pet-project"], 10, "-"),
             ],
         };

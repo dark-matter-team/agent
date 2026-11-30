@@ -20,12 +20,16 @@ public class FreeProviderTests
     private const string ValidDraft = """
         {
           "summary": "A short path.",
+          "tags": ["data engineering"],
           "nodes": [
             { "id": "python-basics", "title": "Python basics", "description": "d", "status": "refresh",
+              "category": "theory", "steps": ["s"],
               "prerequisites": [], "estimated_hours": 20, "why": "w", "resources": [] },
             { "id": "sql-basics", "title": "SQL basics", "description": "d", "status": "known",
+              "category": "practice", "steps": ["s"],
               "prerequisites": [], "estimated_hours": 0, "why": "w", "resources": [] },
             { "id": "etl", "title": "ETL pipelines", "description": "d", "status": "todo",
+              "category": "project", "steps": ["s"],
               "prerequisites": ["python-basics", "sql-basics"], "estimated_hours": 30, "why": "w",
               "resources": [{ "title": "Docs", "url": "https://example.com/etl", "type": "docs", "free": true }] }
           ]

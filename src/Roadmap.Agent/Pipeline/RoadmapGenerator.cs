@@ -99,6 +99,7 @@ public sealed class RoadmapGenerator(
         {
             Goal = profile.Goal,
             Summary = draft.Summary,
+            Tags = draft.Tags,
             Nodes = draft.Nodes,
             Sources = research.Sources,
             GeneratedAt = time.GetUtcNow(),

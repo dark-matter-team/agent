@@ -13,6 +13,7 @@ public class RoadmapValidatorTests
         Status = NodeStatus.Todo,
         Prerequisites = pre,
         EstimatedHours = 5,
+        Steps = ["step"],
     };
 
     private static RoadmapDraft Draft(params RoadmapNode[] nodes) => new() { Summary = "s", Nodes = nodes };
@@ -47,6 +48,20 @@ public class RoadmapValidatorTests
         var problems = RoadmapValidator.Validate(draft);
         Assert.Contains(problems, p => p.Contains("duplicated"));
         Assert.Contains(problems, p => p.Contains("kebab-case"));
+    }
+
+    [Fact]
+    public void Detects_missing_steps_and_too_long_texts()
+    {
+        var noSteps = Node("a") with { Steps = [] };
+        var longTitle = Node("b") with { Title = new string('x', RoadmapValidator.MaxTextLength + 1) };
+        var longStep = Node("c") with { Steps = [new string('x', RoadmapValidator.MaxTextLength + 1)] };
+
+        var problems = RoadmapValidator.Validate(Draft(noSteps, longTitle, longStep));
+
+        Assert.Contains(problems, p => p.Contains("\"a\" has 0 steps"));
+        Assert.Contains(problems, p => p.Contains("\"b\" has a title longer"));
+        Assert.Contains(problems, p => p.Contains("\"c\" has an empty step or a step longer"));
     }
 
     [Fact]

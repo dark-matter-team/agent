@@ -12,6 +12,10 @@ public static partial class RoadmapValidator
     public const int MinNodes = 3;
     public const int MaxNodes = 50;
 
+    /// <summary>Matches the backend column limit for titles and checklist items.</summary>
+    public const int MaxTextLength = 200;
+    public const int MaxSteps = 8;
+
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex IdPattern();
 
@@ -46,6 +50,19 @@ public static partial class RoadmapValidator
             if (string.IsNullOrWhiteSpace(node.Title))
             {
                 problems.Add($"Node \"{node.Id}\" has an empty title.");
+            }
+            else if (node.Title.Length > MaxTextLength)
+            {
+                problems.Add($"Node \"{node.Id}\" has a title longer than {MaxTextLength} characters.");
+            }
+
+            if (node.Steps.Count is < 1 or > MaxSteps)
+            {
+                problems.Add($"Node \"{node.Id}\" has {node.Steps.Count} steps, expected 1 to {MaxSteps}.");
+            }
+            else if (node.Steps.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > MaxTextLength))
+            {
+                problems.Add($"Node \"{node.Id}\" has an empty step or a step longer than {MaxTextLength} characters.");
             }
 
             if (node.EstimatedHours is < 0 or > 500)

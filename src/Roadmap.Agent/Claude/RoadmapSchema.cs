@@ -14,20 +14,23 @@ public static class RoadmapSchema
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["summary", "nodes"],
+          "required": ["summary", "tags", "nodes"],
           "properties": {
             "summary": { "type": "string" },
+            "tags": { "type": "array", "items": { "type": "string" } },
             "nodes": {
               "type": "array",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["id", "title", "description", "status", "prerequisites", "estimated_hours", "why", "resources"],
+                "required": ["id", "title", "description", "status", "category", "prerequisites", "estimated_hours", "why", "steps", "resources"],
                 "properties": {
                   "id": { "type": "string" },
                   "title": { "type": "string" },
                   "description": { "type": "string" },
                   "status": { "type": "string", "enum": ["known", "refresh", "todo"] },
+                  "category": { "type": "string", "enum": ["theory", "practice", "project"] },
+                  "steps": { "type": "array", "items": { "type": "string" } },
                   "prerequisites": { "type": "array", "items": { "type": "string" } },
                   "estimated_hours": { "type": "integer" },
                   "why": { "type": "string" },

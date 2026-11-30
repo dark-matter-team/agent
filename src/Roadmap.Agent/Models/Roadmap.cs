@@ -10,6 +10,9 @@ public sealed record LearningRoadmap
     public required string Summary { get; init; }
     public required IReadOnlyList<RoadmapNode> Nodes { get; init; }
 
+    /// <summary>3–5 short lowercase tags for the catalog (e.g. "python", "backend").</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
     /// <summary>Sources found during the research step.</summary>
     public IReadOnlyList<SourceLink> Sources { get; init; } = [];
 
@@ -32,6 +35,12 @@ public sealed record RoadmapNode
 
     public int EstimatedHours { get; init; }
 
+    /// <summary>theory | practice | project.</summary>
+    public NodeCategory Category { get; init; } = NodeCategory.Theory;
+
+    /// <summary>3–5 concrete micro-steps: the node's checklist in the app.</summary>
+    public IReadOnlyList<string> Steps { get; init; } = [];
+
     /// <summary>Why this matters for the goal (one sentence).</summary>
     public string Why { get; init; } = "";
 
@@ -46,6 +55,16 @@ public enum NodeStatus
     Refresh,
     /// <summary>Needs to be learned.</summary>
     Todo,
+}
+
+public enum NodeCategory
+{
+    /// <summary>Learning concepts.</summary>
+    Theory,
+    /// <summary>Exercises and hands-on practice.</summary>
+    Practice,
+    /// <summary>Building something end to end.</summary>
+    Project,
 }
 
 public sealed record LearningResource
@@ -68,4 +87,5 @@ public sealed record RoadmapDraft
 {
     public required string Summary { get; init; }
     public required IReadOnlyList<RoadmapNode> Nodes { get; init; }
+    public IReadOnlyList<string> Tags { get; init; } = [];
 }
