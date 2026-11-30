@@ -31,14 +31,15 @@ public sealed class RoadmapGenerator(
         var timeoutSeconds = options.Value.GenerationTimeoutSeconds;
         if (timeoutSeconds <= 0)
         {
-            return await RunAsync(profile, progress, ct);
+            return await RunAsync(profile, progress, ct, ct, deadlineAt: null);
         }
 
+        var deadlineAt = time.GetUtcNow().AddSeconds(timeoutSeconds);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
-            return await RunAsync(profile, progress, linked.Token);
+            return await RunAsync(profile, progress, linked.Token, ct, deadlineAt);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
         {
@@ -49,7 +50,18 @@ public sealed class RoadmapGenerator(
         }
     }
 
-    private async Task<GenerationResult> RunAsync(UserProfile profile, IProgress<string>? progress, CancellationToken ct)
+    /// <summary>
+    /// Time kept free after a shape-only fix (KNU-92) for the link check. The first tree is already valid,
+    /// so the fix may use only the time that is left before this reserve; then the valid tree is returned.
+    /// </summary>
+    internal static readonly TimeSpan LinkCheckReserve = TimeSpan.FromSeconds(15);
+
+    /// <param name="ct">Caller's token linked with the deadline.</param>
+    /// <param name="callerCt">Only the caller's token: tells a cancel apart from the deadline.</param>
+    /// <param name="deadlineAt">When the deadline fires; null when there is none.</param>
+    private async Task<GenerationResult> RunAsync(
+        UserProfile profile, IProgress<string>? progress, CancellationToken ct, CancellationToken callerCt,
+        DateTimeOffset? deadlineAt)
     {
         var warnings = new List<string>();
         var usage = UsageReport.Empty;
@@ -93,24 +105,33 @@ public sealed class RoadmapGenerator(
                 problems.Count + shapeProblems.Count, problems.Concat(shapeProblems));
             progress?.Report("Fixing problems in the roadmap…");
             var original = build;
-            var fixedBuild = await builder.BuildAsync(
-                new BuildRequest(profile, research, build.Draft, [.. problems, .. shapeProblems]), ct);
-            usage += fixedBuild.Usage;
+            var fixRequest = new BuildRequest(profile, research, build.Draft, [.. problems, .. shapeProblems]);
+            var fixedBuild = problems.Count > 0
+                ? await builder.BuildAsync(fixRequest, ct)
+                : await TryShapeFixAsync(fixRequest, ct, callerCt, deadlineAt);
 
-            var fixedProblems = RoadmapValidator.Validate(fixedBuild.Draft);
-            if (fixedProblems.Count == 0)
+            if (fixedBuild is null)
             {
+                // No time left for the shape fix, or it failed: the first tree is valid, use it.
+                build = original;
+            }
+            else if (RoadmapValidator.Validate(fixedBuild.Draft) is { Count: 0 })
+            {
+                usage += fixedBuild.Usage;
                 build = fixedBuild;
             }
             else if (problems.Count > 0)
             {
                 throw new RoadmapGenerationException(
-                    "Could not build a valid roadmap: " + string.Join(" ", fixedProblems.Take(3)), isTransient: true);
+                    "Could not build a valid roadmap: " +
+                    string.Join(" ", RoadmapValidator.Validate(fixedBuild.Draft).Take(3)), isTransient: true);
             }
             else
             {
                 // Only the shape was off and the "fix" broke the graph: keep the valid original.
-                logger.LogWarning("The shape fix returned an invalid roadmap, keeping the first one: {Problems}", fixedProblems);
+                usage += fixedBuild.Usage;
+                logger.LogWarning("The shape fix returned an invalid roadmap, keeping the first one: {Problems}",
+                    RoadmapValidator.Validate(fixedBuild.Draft));
                 build = original;
             }
 
@@ -127,7 +148,18 @@ public sealed class RoadmapGenerator(
         {
             progress?.Report("Checking links…");
             var urls = draft.Nodes.SelectMany(n => n.Resources).Select(r => r.Url);
-            var dead = await linkChecker.FindDeadLinksAsync(urls, ct);
+            IReadOnlySet<string> dead;
+            try
+            {
+                dead = await linkChecker.FindDeadLinksAsync(urls, ct);
+            }
+            catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+            {
+                // The deadline ran out during the link check: a valid roadmap with unchecked links beats an error.
+                logger.LogWarning("Link check stopped by the deadline, links are returned unchecked");
+                dead = new HashSet<string>();
+            }
+
             if (dead.Count > 0)
             {
                 warnings.Add($"Removed broken links: {dead.Count}");
@@ -173,5 +205,33 @@ public sealed class RoadmapGenerator(
             usage.InputTokens, usage.OutputTokens, usage.WebSearches, cost);
 
         return new GenerationResult(roadmap, usage, warnings, model);
+    }
+
+    /// <summary>
+    /// The one fix attempt for a valid tree that is a near-straight line. It is optional, so it never fails
+    /// the generation: it runs only while time is left before <see cref="LinkCheckReserve"/>, and a timeout
+    /// or an error just means "keep the first tree". The caller's cancel is still passed through.
+    /// </summary>
+    private async Task<BuildResult?> TryShapeFixAsync(
+        BuildRequest request, CancellationToken ct, CancellationToken callerCt, DateTimeOffset? deadlineAt)
+    {
+        var left = deadlineAt is { } at ? at - time.GetUtcNow() - LinkCheckReserve : Timeout.InfiniteTimeSpan;
+        if (deadlineAt is not null && left <= TimeSpan.Zero)
+        {
+            logger.LogWarning("No time left for the shape fix, keeping the first tree");
+            return null;
+        }
+
+        using var fixTimer = new CancellationTokenSource(left, time);
+        using var fixCts = CancellationTokenSource.CreateLinkedTokenSource(ct, fixTimer.Token);
+        try
+        {
+            return await builder.BuildAsync(request, fixCts.Token);
+        }
+        catch (Exception e) when (!callerCt.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+            logger.LogWarning(e, "The shape fix did not finish in time or failed, keeping the first tree");
+            return null;
+        }
     }
 }

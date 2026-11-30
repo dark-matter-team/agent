@@ -114,13 +114,64 @@ public class PipelineTests
         Assert.Contains(result.Warnings, w => w.Contains("few branches"));
     }
 
-    private static RoadmapGenerator CreateGenerator(IRoadmapBuilder builder)
+    [Fact]
+    public async Task Shape_fix_that_runs_out_of_time_keeps_the_valid_first_tree()
+    {
+        // 16 s deadline − 15 s link-check reserve = 1 s for the shape fix; the hung fix is stopped after it.
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), null);
+
+        var result = await CreateGenerator(builder, timeoutSeconds: 16)
+            .GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Equal(2, builder.Requests.Count);
+        Assert.Equal(12, result.Roadmap.Nodes.Count);
+        Assert.Contains(result.Warnings, w => w.Contains("few branches"));
+    }
+
+    [Fact]
+    public async Task Shape_fix_is_skipped_when_only_the_link_check_reserve_is_left()
+    {
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), RoadmapValidatorTests.Branched());
+
+        var result = await CreateGenerator(builder, timeoutSeconds: 15)
+            .GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Single(builder.Requests);
+        Assert.Equal(12, result.Roadmap.Nodes.Count);
+    }
+
+    [Fact]
+    public async Task Failed_shape_fix_keeps_the_valid_first_tree()
+    {
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), null)
+        {
+            FailWith = new RoadmapGenerationException("The free model is overloaded right now.", isTransient: true),
+        };
+
+        var result = await CreateGenerator(builder).GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Equal(12, result.Roadmap.Nodes.Count);
+    }
+
+    [Fact]
+    public async Task Caller_cancel_during_the_shape_fix_is_passed_through()
+    {
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), null);
+        using var cts = new CancellationTokenSource();
+        builder.OnHang = cts.Cancel;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateGenerator(builder).GenerateAsync(new UserProfile { Goal = "Data Engineer" }, ct: cts.Token));
+    }
+
+    private static RoadmapGenerator CreateGenerator(IRoadmapBuilder builder, int? timeoutSeconds = null)
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Agent:Provider"] = "Fake",
                 ["Agent:CheckLinks"] = "false",
+                ["Agent:GenerationTimeoutSeconds"] = timeoutSeconds?.ToString(),
             })
             .Build();
 
@@ -132,15 +183,34 @@ public class PipelineTests
             .GetRequiredService<RoadmapGenerator>();
     }
 
-    /// <summary>Returns the given drafts in order and records the requests.</summary>
-    private sealed class ScriptedBuilder(params RoadmapDraft[] drafts) : IRoadmapBuilder
+    /// <summary>
+    /// Returns the given drafts in order and records the requests. A null draft means the model hangs
+    /// (until the token is cancelled), or fails with <see cref="FailWith"/> when it is set.
+    /// </summary>
+    private sealed class ScriptedBuilder(params RoadmapDraft?[] drafts) : IRoadmapBuilder
     {
         public List<BuildRequest> Requests { get; } = [];
 
-        public Task<BuildResult> BuildAsync(BuildRequest request, CancellationToken ct)
+        public Exception? FailWith { get; init; }
+
+        public Action? OnHang { get; set; }
+
+        public async Task<BuildResult> BuildAsync(BuildRequest request, CancellationToken ct)
         {
             Requests.Add(request);
-            return Task.FromResult(new BuildResult(drafts[Requests.Count - 1], UsageReport.Empty));
+            if (drafts[Requests.Count - 1] is { } draft)
+            {
+                return new BuildResult(draft, UsageReport.Empty);
+            }
+
+            if (FailWith is not null)
+            {
+                throw FailWith;
+            }
+
+            OnHang?.Invoke();
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new UnreachableException();
         }
     }
 
