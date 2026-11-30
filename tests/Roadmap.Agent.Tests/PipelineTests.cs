@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Roadmap.Agent.Models;
@@ -140,6 +141,54 @@ public class PipelineTests
         {
             Requests.Add(request);
             return Task.FromResult(new BuildResult(drafts[Requests.Count - 1], UsageReport.Empty));
+        }
+    }
+
+    [Fact]
+    public async Task Deadline_turns_a_hung_model_into_a_user_facing_error()
+    {
+        // InstantDelays fires the 180 s deadline at once, so the test does not wait.
+        var generator = CreateGeneratorWithHungBuilder(new InstantDelays());
+
+        var e = await Assert.ThrowsAsync<RoadmapGenerationException>(() =>
+            generator.GenerateAsync(new UserProfile { Goal = "Data Engineer" }));
+
+        Assert.Contains("took too long", e.Message);
+        Assert.True(e.IsTransient);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_is_not_reported_as_a_deadline()
+    {
+        var generator = CreateGeneratorWithHungBuilder(TimeProvider.System);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            generator.GenerateAsync(new UserProfile { Goal = "Data Engineer" }, ct: cts.Token));
+    }
+
+    private static RoadmapGenerator CreateGeneratorWithHungBuilder(TimeProvider time)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Agent:Provider"] = "Fake" })
+            .Build();
+
+        return new ServiceCollection()
+            .AddLogging()
+            .AddRoadmapAgent(config)
+            .AddSingleton<IRoadmapBuilder, HungBuilder>()
+            .AddSingleton(time)
+            .BuildServiceProvider()
+            .GetRequiredService<RoadmapGenerator>();
+    }
+
+    /// <summary>A model that accepts the request and never answers.</summary>
+    private sealed class HungBuilder : IRoadmapBuilder
+    {
+        public async Task<BuildResult> BuildAsync(BuildRequest request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new UnreachableException();
         }
     }
 

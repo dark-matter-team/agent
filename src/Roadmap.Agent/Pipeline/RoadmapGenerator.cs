@@ -13,6 +13,8 @@ namespace Roadmap.Agent.Pipeline;
 ///   2. Build the graph
 ///   3. Validate in code → if there are errors, one attempt to fix them
 ///   4. Check links
+///
+/// The whole run has one deadline (AgentOptions.GenerationTimeoutSeconds).
 /// </summary>
 public sealed class RoadmapGenerator(
     IResearcher researcher,
@@ -25,6 +27,29 @@ public sealed class RoadmapGenerator(
 {
     public async Task<GenerationResult> GenerateAsync(
         UserProfile profile, IProgress<string>? progress = null, CancellationToken ct = default)
+    {
+        var timeoutSeconds = options.Value.GenerationTimeoutSeconds;
+        if (timeoutSeconds <= 0)
+        {
+            return await RunAsync(profile, progress, ct);
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        try
+        {
+            return await RunAsync(profile, progress, linked.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            // The caller's own cancellation is rethrown as is; only the deadline becomes a user-facing error.
+            logger.LogWarning("Generation for '{Goal}' hit the {Seconds} s deadline", profile.Goal, timeoutSeconds);
+            throw new RoadmapGenerationException(
+                "Generation took too long. Please try again in a few minutes.", isTransient: true);
+        }
+    }
+
+    private async Task<GenerationResult> RunAsync(UserProfile profile, IProgress<string>? progress, CancellationToken ct)
     {
         var warnings = new List<string>();
         var usage = UsageReport.Empty;
