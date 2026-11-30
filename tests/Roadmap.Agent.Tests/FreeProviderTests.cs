@@ -145,7 +145,34 @@ public class FreeProviderTests
         var e = await Assert.ThrowsAsync<RoadmapGenerationException>(() =>
             sp.GetRequiredService<IRoadmapBuilder>().BuildAsync(new BuildRequest(Profile, Research), default));
         Assert.Contains("overloaded", e.Message);
+        Assert.True(e.IsTransient); // the backend queues another attempt later
         Assert.Equal(2 + 4, llm.Calls.Count); // main: 1 + 1 retry; last fallback: 1 + 3 retries
+    }
+
+    [Fact]
+    public async Task Builder_retries_after_network_error()
+    {
+        var calls = 0;
+        var llm = new StubHandler((_, _) => Interlocked.Increment(ref calls) == 1
+            ? throw new HttpRequestException("Connection reset", null, HttpStatusCode.ServiceUnavailable)
+            : StubHandler.Json(HttpStatusCode.OK, Completion(ValidDraft)));
+        using var sp = Build(llm, time: new InstantDelays());
+
+        var result = await sp.GetRequiredService<IRoadmapBuilder>().BuildAsync(new BuildRequest(Profile, Research), default);
+
+        Assert.Equal(3, result.Draft.Nodes.Count);
+        Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Network_error_on_every_attempt_bubbles_up_after_the_retries()
+    {
+        var llm = new StubHandler((_, _) => throw new HttpRequestException("Connection refused"));
+        using var sp = Build(llm, time: new InstantDelays());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sp.GetRequiredService<IRoadmapBuilder>().BuildAsync(new BuildRequest(Profile, Research), default));
+        Assert.Equal(1 + 3, llm.Calls.Count);
     }
 
     [Fact]
@@ -170,6 +197,7 @@ public class FreeProviderTests
         var e = await Assert.ThrowsAsync<RoadmapGenerationException>(() =>
             sp.GetRequiredService<IRoadmapBuilder>().BuildAsync(new BuildRequest(Profile, Research), default));
         Assert.Contains("gemini-test", e.Message);
+        Assert.False(e.IsTransient); // a wrong model id does not fix itself
     }
 
     [Fact]
@@ -219,6 +247,22 @@ public class FreeProviderTests
     }
 
     [Fact]
+    public async Task Tavily_server_error_is_retried_once()
+    {
+        var failedOnce = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        var tavily = new StubHandler((_, body) => failedOnce.TryAdd(body, true)
+            ? StubHandler.Json(HttpStatusCode.BadGateway, "{}")
+            : StubHandler.Json(HttpStatusCode.OK, """{"answer":"a","results":[{"title":"T","url":"https://example.com/t","content":"c"}]}"""));
+        using var sp = Build(Ok(), tavily, time: new InstantDelays());
+
+        var research = await sp.GetRequiredService<IResearcher>()
+            .ResearchAsync(new ResearchRequest("Data Engineer", "en", false), default);
+
+        Assert.Equal(8, tavily.Calls.Count); // 4 queries, each failed once
+        Assert.Single(research.Sources);
+    }
+
+    [Fact]
     public async Task Tavily_failure_falls_back_to_research_without_search()
     {
         var tavily = new StubHandler((_, _) => StubHandler.Json(HttpStatusCode.Unauthorized, """{"detail":{"error":"Unauthorized"}}"""));
@@ -265,7 +309,7 @@ public class FreeProviderTests
 
     private static ServiceProvider Build(
         StubHandler llm, StubHandler? tavily = null, string? apiKey = "test-key", string[]? fallbacks = null,
-        int? fallbackAfterSeconds = null)
+        int? fallbackAfterSeconds = null, TimeProvider? time = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -292,6 +336,10 @@ public class FreeProviderTests
             .AddRoadmapAgent(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
 
         services.AddHttpClient(OpenAICompatibleChatClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => llm);
+        if (time is not null)
+        {
+            services.AddSingleton(time);
+        }
         if (tavily is not null)
         {
             services.AddHttpClient(TavilyResearcher.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => tavily);
@@ -340,4 +388,11 @@ internal sealed class StubHandler(
             return respond(request, body);
         }
     }
+}
+
+/// <summary>Real clock, but every Task.Delay(…, timeProvider) finishes at once: retry tests do not wait for backoff.</summary>
+internal sealed class InstantDelays : TimeProvider
+{
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+        base.CreateTimer(callback, state, dueTime == Timeout.InfiniteTimeSpan ? dueTime : TimeSpan.Zero, period);
 }

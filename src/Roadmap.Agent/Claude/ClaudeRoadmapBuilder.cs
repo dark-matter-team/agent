@@ -49,7 +49,7 @@ public sealed class ClaudeRoadmapBuilder(AnthropicClient client, IOptions<AgentO
         }
         catch (JsonException e)
         {
-            throw new RoadmapGenerationException("The model returned invalid roadmap JSON.", e);
+            throw new RoadmapGenerationException("The model returned invalid roadmap JSON.", e, isTransient: true);
         }
     }
 }

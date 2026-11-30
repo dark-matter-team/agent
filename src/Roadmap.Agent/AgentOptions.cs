@@ -123,4 +123,10 @@ public sealed class ClaudeOptions
 
     /// <summary>Retry on another model if the model refuses (refusal). Only where supported.</summary>
     public bool UseServerFallbacks { get; set; } = true;
+
+    /// <summary>
+    /// SDK retries with exponential backoff for connection errors, timeouts, 408, 409, 429 and 5xx
+    /// (the SDK default is 2). Each research call can run several web searches, so keep it small.
+    /// </summary>
+    public int MaxRetries { get; set; } = 3;
 }

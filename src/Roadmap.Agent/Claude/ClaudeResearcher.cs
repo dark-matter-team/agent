@@ -51,7 +51,7 @@ public sealed class ClaudeResearcher(
         var notes = ClaudeSupport.CollectText(assistantSoFar);
         if (string.IsNullOrWhiteSpace(notes))
         {
-            throw new RoadmapGenerationException("Could not gather information about the goal. Please try again later.");
+            throw new RoadmapGenerationException("Could not gather information about the goal. Please try again later.", isTransient: true);
         }
 
         var sources = ClaudeSupport.ExtractSources(assistantSoFar);

@@ -80,7 +80,7 @@ public sealed class RoadmapGenerator(
             else if (problems.Count > 0)
             {
                 throw new RoadmapGenerationException(
-                    "Could not build a valid roadmap: " + string.Join(" ", fixedProblems.Take(3)));
+                    "Could not build a valid roadmap: " + string.Join(" ", fixedProblems.Take(3)), isTransient: true);
             }
             else
             {

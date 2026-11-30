@@ -47,8 +47,8 @@ public static class ServiceCollectionExtensions
             case Providers.Claude:
                 // Without an explicit key the SDK reads the ANTHROPIC_API_KEY environment variable.
                 services.AddSingleton(_ => string.IsNullOrWhiteSpace(options.Claude.ApiKey)
-                    ? new AnthropicClient()
-                    : new AnthropicClient { ApiKey = options.Claude.ApiKey });
+                    ? new AnthropicClient { MaxRetries = options.Claude.MaxRetries }
+                    : new AnthropicClient { ApiKey = options.Claude.ApiKey, MaxRetries = options.Claude.MaxRetries });
                 services.AddSingleton<IResearcher, ClaudeResearcher>();
                 services.AddSingleton<IRoadmapBuilder, ClaudeRoadmapBuilder>();
                 AddLinkChecker(services);
