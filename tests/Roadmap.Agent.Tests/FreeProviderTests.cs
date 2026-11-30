@@ -145,7 +145,7 @@ public class FreeProviderTests
         var e = await Assert.ThrowsAsync<RoadmapGenerationException>(() =>
             sp.GetRequiredService<IRoadmapBuilder>().BuildAsync(new BuildRequest(Profile, Research), default));
         Assert.Contains("overloaded", e.Message);
-        Assert.True(e.IsTransient); // the backend queues another attempt later
+        Assert.True(e.IsTransient); // running the generation again later can help; the service itself has already retried
         Assert.Equal(2 + 4, llm.Calls.Count); // main: 1 + 1 retry; last fallback: 1 + 3 retries
     }
 
