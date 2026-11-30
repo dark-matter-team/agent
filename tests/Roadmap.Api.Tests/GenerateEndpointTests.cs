@@ -87,7 +87,7 @@ public class GenerateEndpointTests
     {
         // The hung model never answers; InstantDelays fires the 180 s budget at once.
         using var app = CreateApp(services => services
-            .AddSingleton<IRoadmapBuilder, HungBuilder>()
+            .AddSingleton<IRoadmapBuilder>(new HungBuilder())
             .AddSingleton<TimeProvider>(new InstantDelays()));
 
         var response = await Send(app.CreateClient(), ValidBody, Key);
@@ -99,14 +99,15 @@ public class GenerateEndpointTests
     [Fact]
     public async Task Request_above_the_concurrency_limit_is_429_with_retry_after()
     {
+        var hung = new HungBuilder();
         using var app = CreateApp(
-            services => services.AddSingleton<IRoadmapBuilder, HungBuilder>(),
+            services => services.AddSingleton<IRoadmapBuilder>(hung),
             ("Service:MaxConcurrentGenerations", "1"));
         var client = app.CreateClient();
         using var first = new CancellationTokenSource();
 
         var running = Send(client, ValidBody, Key, first.Token);
-        await HungBuilder.Started.WaitAsync(TimeSpan.FromSeconds(10));
+        await hung.Started.WaitAsync(TimeSpan.FromSeconds(10));
         var second = await Send(client, ValidBody, Key);
         await first.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
@@ -146,16 +147,16 @@ public class GenerateEndpointTests
         return client.SendAsync(request, ct);
     }
 
-    /// <summary>A model that accepts the request and never answers.</summary>
+    /// <summary>A model that accepts the request and never answers. One instance per test, so tests do not share <see cref="Started"/>.</summary>
     private sealed class HungBuilder : IRoadmapBuilder
     {
-        private static readonly TaskCompletionSource StartedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public static Task Started => StartedSource.Task;
+        public Task Started => started.Task;
 
         public async Task<BuildResult> BuildAsync(BuildRequest request, CancellationToken ct)
         {
-            StartedSource.TrySetResult();
+            started.TrySetResult();
             await Task.Delay(Timeout.Infinite, ct);
             throw new UnreachableException();
         }
