@@ -6,5 +6,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Roadmap.Agent.Tests/Roadmap.Agent.Tests.csproj" />
+    <Project Path="tests/Roadmap.Api.Tests/Roadmap.Api.Tests.csproj" />
   </Folder>
 </Solution>

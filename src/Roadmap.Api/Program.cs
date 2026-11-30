@@ -4,6 +4,7 @@ using Roadmap.Agent;
 using Roadmap.Agent.Models;
 using Roadmap.Api;
 using Roadmap.Api.Jobs;
+using Roadmap.Api.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,6 +13,11 @@ builder.Services.AddSingleton<RoadmapJobStore>();
 builder.Services.AddHostedService<RoadmapWorker>();
 builder.Services.ConfigureHttpJsonOptions(o => RoadmapJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
+
+builder.Services.AddOptions<ServiceOptions>()
+    .Bind(builder.Configuration.GetSection(ServiceOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
 // Every generation costs money — limit how often it can be started.
 // Once there is authentication, limit per user id instead of per IP.
@@ -24,6 +30,13 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+
+// Unexpected errors: 500 with the contract's {"error": "..."} body, details only in the log.
+app.UseExceptionHandler(errors => errors.Run(ctx =>
+{
+    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    return ctx.Response.WriteAsJsonAsync(new ErrorResponse("Unexpected error in the AI service."));
+}));
 
 if (app.Environment.IsDevelopment())
 {
@@ -49,6 +62,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseRateLimiter();
 
+// Everything under /v1 needs the shared key; /health stays open for the Azure probes.
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/v1"), v1 => v1.UseMiddleware<ApiKeyMiddleware>());
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 var roadmaps = app.MapGroup("/api/roadmaps");
@@ -73,3 +89,5 @@ roadmaps.MapGet("/{id:guid}", (Guid id, RoadmapJobStore store) =>
     store.Get(id) is { } job ? Results.Ok(job) : Results.NotFound());
 
 app.Run();
+
+public partial class Program;
