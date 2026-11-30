@@ -56,6 +56,10 @@ public static class Prompts
         - id — lowercase Latin kebab-case (e.g. "sql-window-functions"), unique.
         - The roadmap is a TREE shown on a canvas: prerequisites contains AT MOST ONE id — the parent node.
           Exactly one node (the starting point) has no prerequisites. No cycles. From basics to advanced.
+        - The tree must BRANCH, not be a single chain. Topics that do not depend on each other share the same
+          parent (e.g. "sql-basics" and "python-basics" both under "programming-fundamentals"), so the tree has
+          2–4 main branches. A node is a prerequisite only if it is really needed first.
+          The longest chain from the root should hold at most about half of the nodes.
         - title — short, at most 60 characters.
         - category — "theory" (concepts to learn), "practice" (exercises) or "project" (building something).
         - steps — 3–5 concrete micro-steps the learner ticks off in a checklist, each a short action

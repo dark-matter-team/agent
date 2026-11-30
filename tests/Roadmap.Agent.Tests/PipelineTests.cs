@@ -77,6 +77,72 @@ public class PipelineTests
         Assert.Contains("\"status\": \"refresh\"", json);
     }
 
+    [Fact]
+    public async Task Straight_line_gets_one_fix_attempt_and_the_branched_answer_is_used()
+    {
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), RoadmapValidatorTests.Branched());
+
+        var result = await CreateGenerator(builder).GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Equal(2, builder.Requests.Count);
+        Assert.Contains(builder.Requests[1].Problems!, p => p.Contains("straight line"));
+        Assert.Equal(10, result.Roadmap.Nodes.Count);
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("branches"));
+    }
+
+    [Fact]
+    public async Task Line_that_stays_a_line_is_returned_with_a_warning()
+    {
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), RoadmapValidatorTests.Chain(11));
+
+        var result = await CreateGenerator(builder).GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Equal(11, result.Roadmap.Nodes.Count);
+        Assert.Contains(result.Warnings, w => w.Contains("few branches"));
+    }
+
+    [Fact]
+    public async Task Broken_shape_fix_keeps_the_valid_first_answer()
+    {
+        var broken = RoadmapValidatorTests.Branched() with { Summary = "" };
+        var builder = new ScriptedBuilder(RoadmapValidatorTests.Chain(12), broken);
+
+        var result = await CreateGenerator(builder).GenerateAsync(new UserProfile { Goal = "Data Engineer" });
+
+        Assert.Equal(12, result.Roadmap.Nodes.Count);
+        Assert.Contains(result.Warnings, w => w.Contains("few branches"));
+    }
+
+    private static RoadmapGenerator CreateGenerator(IRoadmapBuilder builder)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Agent:Provider"] = "Fake",
+                ["Agent:CheckLinks"] = "false",
+            })
+            .Build();
+
+        return new ServiceCollection()
+            .AddLogging()
+            .AddRoadmapAgent(config)
+            .AddSingleton(builder)
+            .BuildServiceProvider()
+            .GetRequiredService<RoadmapGenerator>();
+    }
+
+    /// <summary>Returns the given drafts in order and records the requests.</summary>
+    private sealed class ScriptedBuilder(params RoadmapDraft[] drafts) : IRoadmapBuilder
+    {
+        public List<BuildRequest> Requests { get; } = [];
+
+        public Task<BuildResult> BuildAsync(BuildRequest request, CancellationToken ct)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new BuildResult(drafts[Requests.Count - 1], UsageReport.Empty));
+        }
+    }
+
     private sealed class SyncProgress(Action<string> onReport) : IProgress<string>
     {
         public void Report(string value) => onReport(value);

@@ -58,20 +58,40 @@ public sealed class RoadmapGenerator(
         var build = await builder.BuildAsync(new BuildRequest(profile, research), ct);
         usage += build.Usage;
 
-        // 3. Validate, with one attempt to fix
+        // 3. Validate, with one attempt to fix. A straight-line tree (KNU-92) also gets that one attempt,
+        //    but stays a warning: a valid line is better than no roadmap.
         var problems = RoadmapValidator.Validate(build.Draft);
-        if (problems.Count > 0)
+        var shapeProblems = problems.Count == 0 ? RoadmapValidator.FindShapeProblems(build.Draft) : [];
+        if (problems.Count > 0 || shapeProblems.Count > 0)
         {
-            logger.LogWarning("Roadmap failed validation ({Count}): {Problems}", problems.Count, problems);
+            logger.LogWarning("Roadmap failed validation ({Count}): {Problems}",
+                problems.Count + shapeProblems.Count, problems.Concat(shapeProblems));
             progress?.Report("Fixing problems in the roadmap…");
-            build = await builder.BuildAsync(new BuildRequest(profile, research, build.Draft, problems), ct);
-            usage += build.Usage;
+            var original = build;
+            var fixedBuild = await builder.BuildAsync(
+                new BuildRequest(profile, research, build.Draft, [.. problems, .. shapeProblems]), ct);
+            usage += fixedBuild.Usage;
 
-            problems = RoadmapValidator.Validate(build.Draft);
-            if (problems.Count > 0)
+            var fixedProblems = RoadmapValidator.Validate(fixedBuild.Draft);
+            if (fixedProblems.Count == 0)
+            {
+                build = fixedBuild;
+            }
+            else if (problems.Count > 0)
             {
                 throw new RoadmapGenerationException(
-                    "Could not build a valid roadmap: " + string.Join(" ", problems.Take(3)));
+                    "Could not build a valid roadmap: " + string.Join(" ", fixedProblems.Take(3)));
+            }
+            else
+            {
+                // Only the shape was off and the "fix" broke the graph: keep the valid original.
+                logger.LogWarning("The shape fix returned an invalid roadmap, keeping the first one: {Problems}", fixedProblems);
+                build = original;
+            }
+
+            if (RoadmapValidator.FindShapeProblems(build.Draft).Count > 0)
+            {
+                warnings.Add("The roadmap has few branches: it may look like a straight line.");
             }
         }
 
