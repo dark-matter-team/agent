@@ -24,3 +24,17 @@ GET {{host}}/api/roadmaps/{{create.response.body.id}}
 
 ### Check that the service is alive
 GET {{host}}/health
+
+### Generate a roadmap draft (the API the backend uses)
+POST {{host}}/v1/generate
+X-Api-Key: local-dev-key
+X-Request-Id: local-test-1
+Content-Type: application/json
+
+{
+  "goal": "Become a junior backend developer",
+  "knowledge_level": "beginner",
+  "hours_per_week": 5,
+  "language": "en",
+  "free_resources_only": true
+}

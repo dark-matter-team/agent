@@ -22,6 +22,13 @@ public sealed class AgentOptions
     /// <summary>Whether to check links with an HTTP request and drop dead ones.</summary>
     public bool CheckLinks { get; set; } = true;
 
+    /// <summary>
+    /// One deadline for the whole generation (research, build, fix retry, link check), retries and
+    /// model fallbacks included. The backend waits 200 s and Azure Container Apps cut requests at 240 s,
+    /// so the service must answer within 180 s. 0 or less turns the deadline off (e.g. for the CLI).
+    /// </summary>
+    public int GenerationTimeoutSeconds { get; set; } = 180;
+
     public OpenAICompatibleOptions OpenAICompatible { get; set; } = new();
 
     public TavilyOptions Tavily { get; set; } = new();
@@ -80,8 +87,9 @@ public sealed class OpenAICompatibleOptions
     /// <summary>
     /// An overloaded model may accept a request and answer very slowly. If there is a fallback left,
     /// switch to it after this many seconds. A normal roadmap takes 30–60 s.
+    /// Keep it well below GenerationTimeoutSeconds, so a hung model still leaves time for a fallback.
     /// </summary>
-    public int FallbackAfterSeconds { get; set; } = 90;
+    public int FallbackAfterSeconds { get; set; } = 40;
 
     /// <summary>If empty, the GEMINI_API_KEY environment variable is used. Local Ollama needs no key.</summary>
     public string? ApiKey { get; set; }
@@ -123,4 +131,10 @@ public sealed class ClaudeOptions
 
     /// <summary>Retry on another model if the model refuses (refusal). Only where supported.</summary>
     public bool UseServerFallbacks { get; set; } = true;
+
+    /// <summary>
+    /// SDK retries with exponential backoff for connection errors, timeouts, 408, 409, 429 and 5xx
+    /// (the SDK default is 2). Each research call can run several web searches, so keep it small.
+    /// </summary>
+    public int MaxRetries { get; set; } = 3;
 }

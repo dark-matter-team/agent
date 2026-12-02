@@ -12,6 +12,19 @@ public static partial class RoadmapValidator
     public const int MinNodes = 3;
     public const int MaxNodes = 50;
 
+    /// <summary>Matches the backend column limit for titles and checklist items.</summary>
+    public const int MaxTextLength = 200;
+    public const int MaxSteps = 8;
+
+    /// <summary>Shape check starts at this size: a 5-node roadmap cannot branch much.</summary>
+    public const int MinNodesForShapeCheck = 8;
+
+    /// <summary>
+    /// The longest chain may hold at most this share of the nodes. 12 nodes → depth up to 7.
+    /// Above it the tree looks like a line on the canvas (KNU-92).
+    /// </summary>
+    public const double MaxDepthShare = 0.6;
+
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex IdPattern();
 
@@ -46,6 +59,19 @@ public static partial class RoadmapValidator
             if (string.IsNullOrWhiteSpace(node.Title))
             {
                 problems.Add($"Node \"{node.Id}\" has an empty title.");
+            }
+            else if (node.Title.Length > MaxTextLength)
+            {
+                problems.Add($"Node \"{node.Id}\" has a title longer than {MaxTextLength} characters.");
+            }
+
+            if (node.Steps.Count is < 1 or > MaxSteps)
+            {
+                problems.Add($"Node \"{node.Id}\" has {node.Steps.Count} steps, expected 1 to {MaxSteps}.");
+            }
+            else if (node.Steps.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > MaxTextLength))
+            {
+                problems.Add($"Node \"{node.Id}\" has an empty step or a step longer than {MaxTextLength} characters.");
             }
 
             if (node.EstimatedHours is < 0 or > 500)
@@ -84,6 +110,75 @@ public static partial class RoadmapValidator
         }
 
         return problems;
+    }
+
+    /// <summary>
+    /// Soft check of the tree's shape, run only on a graph that passed <see cref="Validate"/>.
+    /// A near-straight chain is still a valid roadmap, so this never fails a generation:
+    /// the generator asks the model once to fix it and otherwise returns it with a warning.
+    /// </summary>
+    public static IReadOnlyList<string> FindShapeProblems(RoadmapDraft draft)
+    {
+        var nodes = draft.Nodes;
+        if (nodes.Count < MinNodesForShapeCheck)
+        {
+            return [];
+        }
+
+        var depth = Depth(nodes);
+        var maxDepth = (int)Math.Floor(nodes.Count * MaxDepthShare);
+        if (depth <= maxDepth)
+        {
+            return [];
+        }
+
+        return
+        [
+            $"The tree is almost a straight line: its longest chain has {depth} of {nodes.Count} nodes " +
+            $"(at most {maxDepth} expected). Topics that do not depend on each other must share the same parent " +
+            "instead of following one another: make 2–4 branches.",
+        ];
+    }
+
+    /// <summary>
+    /// Number of nodes on the longest prerequisite chain. With several prerequisites the deepest one counts,
+    /// like the backend, which keeps the deepest prerequisite as the parent. Expects a graph without cycles.
+    /// </summary>
+    public static int Depth(IReadOnlyList<RoadmapNode> nodes)
+    {
+        var byId = nodes.GroupBy(n => n.Id).ToDictionary(g => g.Key, g => g.First());
+        var memo = new Dictionary<string, int>();
+
+        int DepthOf(string id)
+        {
+            if (memo.TryGetValue(id, out var known))
+            {
+                return known;
+            }
+
+            // Plain loops instead of LINQ: this runs for every node, and Where/Select/DefaultIfEmpty
+            // would allocate iterators and a delegate on every call.
+            var deepestParent = 0;
+            foreach (var p in byId[id].Prerequisites)
+            {
+                if (p != id && byId.ContainsKey(p))
+                {
+                    deepestParent = Math.Max(deepestParent, DepthOf(p));
+                }
+            }
+
+            var d = 1 + deepestParent;
+            memo[id] = d;
+            return d;
+        }
+
+        var max = 0;
+        foreach (var id in byId.Keys)
+        {
+            max = Math.Max(max, DepthOf(id));
+        }
+
+        return max;
     }
 
     /// <summary>Depth-first search for a cycle. Returns the nodes of the cycle or null.</summary>

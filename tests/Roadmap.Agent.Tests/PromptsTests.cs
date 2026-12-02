@@ -21,6 +21,19 @@ public class PromptsTests
         Assert.Contains("## Output language\nUkrainian", build.ReplaceLineEndings("\n"));
     }
 
+    [Fact]
+    public void Prompt_files_are_copied_next_to_the_app_and_the_schema_is_embedded()
+    {
+        Assert.StartsWith("You are a researcher", Prompts.ResearchSystem);
+        Assert.StartsWith("You are an experienced mentor", Prompts.BuildSystem);
+        Assert.DoesNotContain("\r", Prompts.BuildSystem);
+
+        var schema = RoadmapSchema.AsDictionary();
+        Assert.Equal("object", schema["type"].GetString());
+        Assert.Contains("\"format\": \"uri\"", RoadmapSchema.Json);
+        Assert.DoesNotContain("\"format\"", RoadmapSchema.PortableJson);
+    }
+
     [Theory]
     [InlineData("en", true)]
     [InlineData("uk", true)]

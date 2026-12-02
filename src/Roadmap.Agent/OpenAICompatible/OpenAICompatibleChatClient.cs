@@ -16,7 +16,7 @@ public sealed record ChatResult(string Content, string? FinishReason, long Promp
 /// Works with the free tiers of Gemini, Groq and OpenRouter, and with a local Ollama.
 ///
 /// Free models are often busy or out of quota, so the client:
-/// - retries 429 and 5xx responses with a pause;
+/// - retries 429 and 5xx responses and network errors with an exponential, jittered pause;
 /// - switches to the next model in FallbackModels when a model stays unavailable or is too slow,
 ///   and keeps using the one that worked for a while before trying the main model again;
 /// - degrades structured outputs step by step and remembers what worked:
@@ -204,12 +204,34 @@ public sealed class OpenAICompatibleChatClient(
             try
             {
                 response = await http.PostAsync("chat/completions", JsonContent.Create(body), attemptCts.Token);
-                text = await response.Content.ReadAsStringAsync(attemptCts.Token);
+                try
+                {
+                    text = await response.Content.ReadAsStringAsync(attemptCts.Token);
+                }
+                catch
+                {
+                    response.Dispose();
+                    throw;
+                }
             }
             catch (OperationCanceledException) when (hasNext && !ct.IsCancellationRequested)
             {
                 throw new ModelUnavailableException(
                     $"no answer in {options.Value.OpenAICompatible.FallbackAfterSeconds} s");
+            }
+            catch (HttpRequestException e) when (!ct.IsCancellationRequested && attempt <= maxRetries)
+            {
+                // Connection reset, DNS hiccup, TLS error: the request most likely never reached the model.
+                // Timeouts are not retried here: one already took up to TimeoutSeconds, so the caller decides.
+                var delay = Backoff(attempt);
+                logger.LogWarning("Model {Model} network error ({Error}), retry #{Attempt} in {Delay:0.#} s",
+                    model, e.HttpRequestError, attempt, delay.TotalSeconds);
+                await Task.Delay(delay, time, ct);
+                continue;
+            }
+            catch (HttpRequestException e) when (hasNext && !ct.IsCancellationRequested)
+            {
+                throw new ModelUnavailableException($"network error ({e.HttpRequestError})");
             }
 
             using var _ = response;
@@ -273,7 +295,18 @@ public sealed class OpenAICompatibleChatClient(
             return delta <= TimeSpan.FromSeconds(60) ? delta : TimeSpan.FromSeconds(60);
         }
 
-        return TimeSpan.FromSeconds(Math.Min(30, 5 * Math.Pow(2, attempt - 1)));
+        return Backoff(attempt);
+    }
+
+    /// <summary>
+    /// 5 s, 10 s, 20 s (capped at 30 s) with ±20% jitter, so parallel generations that hit the same
+    /// rate limit do not all come back in the same second.
+    /// </summary>
+    internal static TimeSpan Backoff(int attempt)
+    {
+        var seconds = Math.Min(30, 5 * Math.Pow(2, attempt - 1));
+        var jitter = 0.8 + Random.Shared.NextDouble() * 0.4;
+        return TimeSpan.FromSeconds(seconds * jitter);
     }
 
     private Exception ToException(HttpStatusCode status, string body, string model, bool hadResponseFormat)
@@ -295,10 +328,13 @@ public sealed class OpenAICompatibleChatClient(
             HttpStatusCode.NotFound => new RoadmapGenerationException(
                 $"Model '{model}' was not found at the provider. Check Agent:OpenAICompatible:Model (the CLI lists models with --list-models)."),
             HttpStatusCode.TooManyRequests => new RoadmapGenerationException(
-                "The free model's rate limit or daily quota is used up. Try again later or switch to another free model."),
+                "The free model's rate limit or daily quota is used up. Try again later or switch to another free model.",
+                isTransient: true),
             HttpStatusCode.ServiceUnavailable => new RoadmapGenerationException(
-                "The free model is overloaded right now. Try again in a few minutes."),
-            _ => new RoadmapGenerationException($"The model provider returned an error ({(int)status}). Please try again later."),
+                "The free model is overloaded right now. Try again in a few minutes.", isTransient: true),
+            _ => new RoadmapGenerationException(
+                $"The model provider returned an error ({(int)status}). Please try again later.",
+                isTransient: IsRetryable(status) || (int)status >= 500),
         };
     }
 

@@ -51,7 +51,7 @@ public sealed class OpenAICompatibleRoadmapBuilder(OpenAICompatibleChatClient ch
             }
             catch (JsonException e)
             {
-                throw new RoadmapGenerationException("The model returned invalid roadmap JSON twice. Try another model.", e);
+                throw new RoadmapGenerationException("The model returned invalid roadmap JSON twice. Try another model.", e, isTransient: true);
             }
         }
     }

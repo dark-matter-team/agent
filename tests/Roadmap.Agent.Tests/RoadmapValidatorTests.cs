@@ -13,6 +13,7 @@ public class RoadmapValidatorTests
         Status = NodeStatus.Todo,
         Prerequisites = pre,
         EstimatedHours = 5,
+        Steps = ["step"],
     };
 
     private static RoadmapDraft Draft(params RoadmapNode[] nodes) => new() { Summary = "s", Nodes = nodes };
@@ -50,6 +51,20 @@ public class RoadmapValidatorTests
     }
 
     [Fact]
+    public void Detects_missing_steps_and_too_long_texts()
+    {
+        var noSteps = Node("a") with { Steps = [] };
+        var longTitle = Node("b") with { Title = new string('x', RoadmapValidator.MaxTextLength + 1) };
+        var longStep = Node("c") with { Steps = [new string('x', RoadmapValidator.MaxTextLength + 1)] };
+
+        var problems = RoadmapValidator.Validate(Draft(noSteps, longTitle, longStep));
+
+        Assert.Contains(problems, p => p.Contains("\"a\" has 0 steps"));
+        Assert.Contains(problems, p => p.Contains("\"b\" has a title longer"));
+        Assert.Contains(problems, p => p.Contains("\"c\" has an empty step or a step longer"));
+    }
+
+    [Fact]
     public void Detects_bad_resource_url()
     {
         var node = Node("a") with
@@ -57,5 +72,52 @@ public class RoadmapValidatorTests
             Resources = [new LearningResource { Title = "x", Url = "javascript:alert(1)", Type = "docs" }],
         };
         Assert.Contains(RoadmapValidator.Validate(Draft(node, Node("b"), Node("c"))), p => p.Contains("invalid link"));
+    }
+
+    /// <summary>n nodes, each depending on the previous one.</summary>
+    internal static RoadmapDraft Chain(int n) =>
+        Draft([.. Enumerable.Range(0, n).Select(i => i == 0 ? Node("n0") : Node($"n{i}", $"n{i - 1}"))]);
+
+    /// <summary>A root with three branches of three nodes each: 10 nodes, depth 4.</summary>
+    internal static RoadmapDraft Branched() => Draft(
+    [
+        Node("root"),
+        .. new[] { "a", "b", "c" }.SelectMany(b => new[]
+        {
+            Node($"{b}1", "root"), Node($"{b}2", $"{b}1"), Node($"{b}3", $"{b}2"),
+        }),
+    ]);
+
+    [Fact]
+    public void Straight_chain_is_a_shape_problem_but_not_an_error()
+    {
+        var chain = Chain(12);
+
+        Assert.Empty(RoadmapValidator.Validate(chain));
+        Assert.Contains(RoadmapValidator.FindShapeProblems(chain), p => p.Contains("12 of 12"));
+    }
+
+    [Fact]
+    public void Branched_tree_has_no_shape_problems()
+    {
+        var tree = Branched();
+
+        Assert.Empty(RoadmapValidator.Validate(tree));
+        Assert.Equal(4, RoadmapValidator.Depth(tree.Nodes));
+        Assert.Empty(RoadmapValidator.FindShapeProblems(tree));
+    }
+
+    [Fact]
+    public void Small_roadmaps_are_not_shape_checked()
+    {
+        Assert.Empty(RoadmapValidator.FindShapeProblems(Chain(RoadmapValidator.MinNodesForShapeCheck - 1)));
+    }
+
+    [Fact]
+    public void Depth_follows_the_deepest_prerequisite()
+    {
+        // "d" has two prerequisites; the deeper one ("c", depth 3) counts.
+        var draft = Draft(Node("a"), Node("b", "a"), Node("c", "b"), Node("d", "a", "c"));
+        Assert.Equal(4, RoadmapValidator.Depth(draft.Nodes));
     }
 }

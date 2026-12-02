@@ -60,6 +60,15 @@ public sealed record GenerationResult(
 
 /// <summary>
 /// An error that is safe to show to the user as-is.
+/// <para>
+/// <see cref="IsTransient"/> tells the caller whether running the whole generation again later can help:
+/// true for an overloaded provider, a used-up rate limit or a model that produced a bad graph
+/// (answers differ between runs); false for configuration errors (API key, model id) and for answers
+/// that will not change (refusal, safety filter, output limit).
+/// </para>
 /// </summary>
-public sealed class RoadmapGenerationException(string message, Exception? inner = null)
-    : Exception(message, inner);
+public sealed class RoadmapGenerationException(string message, Exception? inner = null, bool isTransient = false)
+    : Exception(message, inner)
+{
+    public bool IsTransient { get; } = isTransient;
+}

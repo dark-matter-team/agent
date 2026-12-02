@@ -13,6 +13,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Prompts are plain files copied next to the app (Prompts/), so they can be edited without a rebuild. -->
+    <None Include="Claude\Resources\*.md" Link="Prompts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The JSON Schema is embedded: the code parses and validates exactly this shape, so it changes only with the code. -->
+    <EmbeddedResource Include="Claude\Resources\roadmap-schema.json" LogicalName="Roadmap.Agent.Resources.roadmap-schema.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Roadmap.Agent.Tests" />
   </ItemGroup>
 

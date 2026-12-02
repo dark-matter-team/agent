@@ -14,7 +14,8 @@ namespace Roadmap.Agent.Search;
 /// No LLM call here at all — Tavily returns a short answer per query plus the found pages,
 /// which become the research notes and the source list. That saves the free model's daily quota.
 ///
-/// If Tavily fails (bad key, quota used up, network), the agent continues without search
+/// Rate limits, 5xx and network errors are retried once. If Tavily still fails (bad key, quota used up,
+/// network), the agent continues without search
 /// instead of failing the whole roadmap.
 /// </summary>
 public sealed class TavilyResearcher(
@@ -98,25 +99,51 @@ public sealed class TavilyResearcher(
             body["time_range"] = query.TimeRange;
         }
 
-        try
+        var http = httpFactory.CreateClient(HttpClientName);
+        for (var attempt = 1; ; attempt++)
         {
-            var http = httpFactory.CreateClient(HttpClientName);
-            using var response = await http.PostAsync("search", JsonContent.Create(body), ct);
-            if (!response.IsSuccessStatusCode)
+            var canRetry = attempt < MaxAttempts;
+            try
             {
+                using var response = await http.PostAsync("search", JsonContent.Create(body), ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    return await response.Content.ReadFromJsonAsync<TavilyResponse>(ct);
+                }
+
+                if (canRetry && IsRetryable(response.StatusCode))
+                {
+                    logger.LogInformation("Tavily returned {Status} for '{Query}', retrying",
+                        (int)response.StatusCode, query.Text);
+                    await Task.Delay(RetryDelay(attempt), time, ct);
+                    continue;
+                }
+
                 logger.LogWarning("Tavily returned {Status} for '{Query}'", (int)response.StatusCode, query.Text);
                 return null;
             }
-
-            return await response.Content.ReadFromJsonAsync<TavilyResponse>(ct);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
-                                  && !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(e, "Tavily search failed for '{Query}'", query.Text);
-            return null;
+            catch (HttpRequestException e) when (canRetry && !ct.IsCancellationRequested)
+            {
+                logger.LogInformation("Tavily network error for '{Query}' ({Error}), retrying", query.Text, e.HttpRequestError);
+                await Task.Delay(RetryDelay(attempt), time, ct);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
+                                      && !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(e, "Tavily search failed for '{Query}'", query.Text);
+                return null;
+            }
         }
     }
+
+    /// <summary>One retry: search is optional, so a second failure just means "continue without it".</summary>
+    private const int MaxAttempts = 2;
+
+    private static bool IsRetryable(System.Net.HttpStatusCode status) =>
+        status == System.Net.HttpStatusCode.TooManyRequests || (int)status >= 500;
+
+    private static TimeSpan RetryDelay(int attempt) =>
+        TimeSpan.FromSeconds(attempt * (1.5 + Random.Shared.NextDouble()));
 
     private static string Trim(string? text, int max)
     {
