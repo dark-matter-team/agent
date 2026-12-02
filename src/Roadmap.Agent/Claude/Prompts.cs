@@ -7,7 +7,8 @@ namespace Roadmap.Agent.Claude;
 
 /// <summary>
 /// All prompts in one place. The fixed system prompts are plain files in Claude/Resources
-/// (research-system.md, build-system.md): edit them there, no C# needed. The user messages are
+/// (research-system.md, build-system.md), copied next to the app into Prompts/:
+/// edit them there and restart, no rebuild needed (see PromptResources). The user messages are
 /// assembled here from the profile and the research results.
 /// After every change, run the sample profiles (samples/profiles) and compare the results.
 /// </summary>
