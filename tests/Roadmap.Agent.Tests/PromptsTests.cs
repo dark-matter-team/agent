@@ -22,7 +22,7 @@ public class PromptsTests
     }
 
     [Fact]
-    public void Prompt_and_schema_files_are_embedded()
+    public void Prompt_and_schema_files_are_copied_next_to_the_app()
     {
         Assert.StartsWith("You are a researcher", Prompts.ResearchSystem);
         Assert.StartsWith("You are an experienced mentor", Prompts.BuildSystem);
