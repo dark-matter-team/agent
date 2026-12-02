@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Prompts and the JSON Schema live in separate files, embedded so no extra files ship next to the dll. -->
+    <EmbeddedResource Include="Claude\Resources\*" LogicalName="Roadmap.Agent.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Roadmap.Agent.Tests" />
   </ItemGroup>
 
