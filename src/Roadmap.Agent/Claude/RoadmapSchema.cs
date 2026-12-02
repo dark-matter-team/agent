@@ -3,14 +3,14 @@ using System.Text.Json;
 namespace Roadmap.Agent.Claude;
 
 /// <summary>
-/// JSON Schema of the build step response (Claude/Resources/roadmap-schema.json, copied to Prompts/). Structured outputs guarantee
+/// JSON Schema of the build step response (Claude/Resources/roadmap-schema.json, embedded into the assembly). Structured outputs guarantee
 /// that the model returns JSON of exactly this shape.
 /// Limitations: every object needs additionalProperties = false,
 /// minimum/maxLength etc. are not supported (RoadmapValidator checks those).
 /// </summary>
 public static class RoadmapSchema
 {
-    public static readonly string Json = PromptResources.Load("roadmap-schema.json");
+    public static readonly string Json = PromptResources.LoadEmbedded("roadmap-schema.json");
 
     /// <summary>
     /// The same schema without "format" keywords: some OpenAI-compatible providers reject them.
