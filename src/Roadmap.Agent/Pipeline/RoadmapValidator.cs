@@ -156,13 +156,29 @@ public static partial class RoadmapValidator
                 return known;
             }
 
-            var parents = byId[id].Prerequisites.Where(p => p != id && byId.ContainsKey(p));
-            var d = 1 + parents.Select(DepthOf).DefaultIfEmpty(0).Max();
+            // Plain loops instead of LINQ: this runs for every node, and Where/Select/DefaultIfEmpty
+            // would allocate iterators and a delegate on every call.
+            var deepestParent = 0;
+            foreach (var p in byId[id].Prerequisites)
+            {
+                if (p != id && byId.ContainsKey(p))
+                {
+                    deepestParent = Math.Max(deepestParent, DepthOf(p));
+                }
+            }
+
+            var d = 1 + deepestParent;
             memo[id] = d;
             return d;
         }
 
-        return byId.Keys.Select(DepthOf).DefaultIfEmpty(0).Max();
+        var max = 0;
+        foreach (var id in byId.Keys)
+        {
+            max = Math.Max(max, DepthOf(id));
+        }
+
+        return max;
     }
 
     /// <summary>Depth-first search for a cycle. Returns the nodes of the cycle or null.</summary>
