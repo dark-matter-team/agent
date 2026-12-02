@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Roadmap.Agent.Claude;
 
 /// <summary>
-/// JSON Schema of the build step response (the file Claude/Resources/roadmap-schema.json). Structured outputs guarantee
+/// JSON Schema of the build step response (Claude/Resources/roadmap-schema.json, copied to Prompts/). Structured outputs guarantee
 /// that the model returns JSON of exactly this shape.
 /// Limitations: every object needs additionalProperties = false,
 /// minimum/maxLength etc. are not supported (RoadmapValidator checks those).

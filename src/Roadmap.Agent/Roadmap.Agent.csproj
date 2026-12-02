@@ -13,8 +13,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Prompts and the JSON Schema live in separate files, embedded so no extra files ship next to the dll. -->
-    <EmbeddedResource Include="Claude\Resources\*" LogicalName="Roadmap.Agent.Resources.%(Filename)%(Extension)" />
+    <!-- Prompts and the JSON Schema are plain files copied next to the app (Prompts/), so they can be edited without a rebuild. -->
+    <None Include="Claude\Resources\*" Link="Prompts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
