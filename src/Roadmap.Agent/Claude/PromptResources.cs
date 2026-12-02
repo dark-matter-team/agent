@@ -1,25 +1,30 @@
-using System.Reflection;
-
 namespace Roadmap.Agent.Claude;
 
 /// <summary>
-/// Reads the prompt and schema files from Claude/Resources. They are embedded into the assembly
-/// (see Roadmap.Agent.csproj), so the API, the CLI, the tests and the Docker image need no extra files
-/// next to the binaries, and a missing file fails at startup instead of in the middle of a generation.
+/// Reads the prompt and schema files. They are plain files copied next to the app into Prompts/
+/// (see Roadmap.Agent.csproj), so they can be changed without a rebuild: edit the file and restart.
+/// Set the PROMPTS_DIR environment variable to read them from another folder,
+/// e.g. a volume mounted into the container.
 /// </summary>
 internal static class PromptResources
 {
-    private const string Prefix = "Roadmap.Agent.Resources.";
+    public const string DirectoryVariable = "PROMPTS_DIR";
+
+    public static string Directory =>
+        Environment.GetEnvironmentVariable(DirectoryVariable) is { Length: > 0 } custom
+            ? custom
+            : Path.Combine(AppContext.BaseDirectory, "Prompts");
 
     public static string Load(string fileName)
     {
-        var assembly = typeof(PromptResources).Assembly;
-        using var stream = assembly.GetManifestResourceStream(Prefix + fileName)
-            ?? throw new InvalidOperationException(
-                $"Embedded resource '{Prefix + fileName}' not found. Is the file in Claude/Resources?");
-        using var reader = new StreamReader(stream);
+        var path = Path.Combine(Directory, fileName);
+        if (!File.Exists(path))
+        {
+            throw new InvalidOperationException(
+                $"Prompt file '{path}' not found. Copy it from src/Roadmap.Agent/Claude/Resources or fix {DirectoryVariable}.");
+        }
 
         // Same text on every OS: a Windows checkout may turn \n into \r\n.
-        return reader.ReadToEnd().Replace("\r\n", "\n").TrimEnd();
+        return File.ReadAllText(path).Replace("\r\n", "\n").TrimEnd();
     }
 }
