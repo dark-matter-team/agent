@@ -60,6 +60,18 @@ public sealed class RoadmapGenerator(
 
         // 3. Validate, with one attempt to fix. A straight-line tree (KNU-92) also gets that one attempt,
         //    but stays a warning: a valid line is better than no roadmap.
+        //
+        //    Why only one fix attempt:
+        //    - This is not a retry of a failed request. The model answered, but the roadmap breaks our rules
+        //      (a cycle, a missing parent, a bad link…). We send the draft back with the list of problems.
+        //      Network errors, 429 and 5xx are retried separately, inside each call (KNU-38: SDK retries
+        //      for Claude, own retries for OpenAI-compatible providers and Tavily).
+        //    - A build call is the slowest and most expensive call in the pipeline. The whole generation has
+        //      to fit the backend's timeout (180 s, KNU-38), so research + build + one fix is the budget.
+        //    - If the model could not fix the problems with the exact list in front of it, another round is
+        //      unlikely to do better and doubles the cost. We fail with a clear error instead, and the caller
+        //      can start a new generation.
+        //    If the logs show that a second attempt would often help, turn this into a setting.
         var problems = RoadmapValidator.Validate(build.Draft);
         var shapeProblems = problems.Count == 0 ? RoadmapValidator.FindShapeProblems(build.Draft) : [];
         if (problems.Count > 0 || shapeProblems.Count > 0)
