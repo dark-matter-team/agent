@@ -2,7 +2,7 @@ namespace Roadmap.Agent;
 
 /// <summary>
 /// Agent settings: the "Agent" section in appsettings.json, user secrets, or environment variables
-/// such as Agent__OpenAICompatible__Model=gemini-3.8-flash.
+/// such as Agent__OpenAICompatible__Model=gemini-3.5-flash.
 /// </summary>
 public sealed class AgentOptions
 {
@@ -75,7 +75,7 @@ public sealed class OpenAICompatibleOptions
     /// Pick a model that has free quota in your account: https://aistudio.google.com/rate-limit
     /// Run the CLI with --list-models to see the exact ids.
     /// </summary>
-    public string Model { get; set; } = "gemini-3.8-flash";
+    public string Model { get; set; } = "gemini-3.5-flash";
 
     /// <summary>
     /// Tried in order when the model is busy (503), out of free quota (429) or gone (404).
