@@ -35,6 +35,7 @@ curl localhost:8080/health
 - `Service__ApiKey` is required: without it the container stops at startup with an options validation error.
 - Azure Container Apps (KNU-91): internal ingress on port 8080, health probes on `/health`, one replica. The same environment variables, with the keys as container app secrets.
 - Try it without model keys: add `-e Agent__Provider=Fake`.
+- The shared `Service__ApiKey` is temporary, for the demo. Later the service runs in Kubernetes behind a service mesh (e.g. Istio) with mTLS, and only the backend's service account may call it, so the shared key goes away.
 
 ## Settings
 | Setting | Default | What it does |
