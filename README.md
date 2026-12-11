@@ -44,7 +44,7 @@ curl localhost:8080/health
 | `Service:BusyRetryAfterSeconds` | 10 | `Retry-After` of that `429`. |
 | `Agent:GenerationTimeoutSeconds` | 180 | One deadline for the whole generation, retries and fallbacks included. |
 | `Agent:Provider` | `OpenAICompatible` | `OpenAICompatible` (Gemini etc.), `Claude`, or `Fake`. |
-| `Agent:OpenAICompatible:Model`, `FallbackModels`, `FallbackAfterSeconds` | see `appsettings.json` | Model order; switch to the next model after 40 s without an answer. |
+| `Agent:OpenAICompatible:Model`, `FallbackModels`, `FallbackAfterSeconds` | see `appsettings.json` | Model order; switch to the next model after 40 s without an answer. The models that answered in our runs go first (`3.5-flash`, `3.1-flash-lite`); `3.6-flash` and `3.8-flash` often return 503 or hang on the free tier. |
 | `Agent:OpenAICompatible:ApiKey`, `Agent:Tavily:ApiKey` | — | Provider keys: user secrets locally, container app secrets on Azure. Never in Git. |
 
 ## Tests
