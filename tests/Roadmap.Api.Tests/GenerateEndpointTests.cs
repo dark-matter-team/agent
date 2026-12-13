@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Roadmap.Agent.Pipeline;
+using Roadmap.Generation.Pipeline;
 
 namespace Roadmap.Api.Tests;
 

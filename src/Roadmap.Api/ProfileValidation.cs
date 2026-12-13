@@ -1,4 +1,4 @@
-using Roadmap.Agent.Models;
+using Roadmap.Generation.Models;
 
 namespace Roadmap.Api;
 

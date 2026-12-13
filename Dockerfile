@@ -7,7 +7,7 @@ WORKDIR /src
 
 # Project files first, so the restore layer is reused while only code changes.
 COPY src/Roadmap.Api/Roadmap.Api.csproj src/Roadmap.Api/
-COPY src/Roadmap.Agent/Roadmap.Agent.csproj src/Roadmap.Agent/
+COPY src/Roadmap.Generation/Roadmap.Generation.csproj src/Roadmap.Generation/
 RUN dotnet restore src/Roadmap.Api/Roadmap.Api.csproj
 
 COPY src/ src/

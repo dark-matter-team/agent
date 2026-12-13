@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Roadmap.Generation/Roadmap.Generation.csproj" />
+    <Project Path="src/Roadmap.Api/Roadmap.Api.csproj" />
+    <Project Path="src/Roadmap.Cli/Roadmap.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Roadmap.Generation.Tests/Roadmap.Generation.Tests.csproj" />
+    <Project Path="tests/Roadmap.Api.Tests/Roadmap.Api.Tests.csproj" />
+  </Folder>
+</Solution>

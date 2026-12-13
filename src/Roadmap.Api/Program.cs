@@ -1,14 +1,14 @@
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
-using Roadmap.Agent;
-using Roadmap.Agent.Models;
+using Roadmap.Generation;
+using Roadmap.Generation.Models;
 using Roadmap.Api;
 using Roadmap.Api.Jobs;
 using Roadmap.Api.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddRoadmapAgent(builder.Configuration);
+builder.Services.AddRoadmapGeneration(builder.Configuration);
 builder.Services.AddSingleton<RoadmapJobStore>();
 builder.Services.AddHostedService<RoadmapWorker>();
 builder.Services.ConfigureHttpJsonOptions(o => RoadmapJson.Configure(o.SerializerOptions));
@@ -45,13 +45,13 @@ if (app.Environment.IsDevelopment())
     // OpenAPI document of the contract: /openapi/v1.json.
     app.MapOpenApi();
 
-    // Demo page (wwwroot/index.html) to try the agent in a browser.
+    // Demo page (wwwroot/index.html) to try the generation in a browser.
     // Not served in production: the real frontend lives elsewhere.
     app.UseDefaultFiles();
     app.UseStaticFiles();
 
     // Which model the demo is running on (shown in the page header).
-    app.MapGet("/api/info", (IOptions<AgentOptions> o) => Results.Ok(new
+    app.MapGet("/api/info", (IOptions<GenerationOptions> o) => Results.Ok(new
     {
         provider = o.Value.Provider,
         model = o.Value.ActiveModel,

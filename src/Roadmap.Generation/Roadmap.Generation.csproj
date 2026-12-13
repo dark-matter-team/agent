@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.7.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Prompts are plain files copied next to the app (Prompts/), so they can be edited without a rebuild. -->
+    <None Include="Claude\Resources\*.md" Link="Prompts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The JSON Schema is embedded: the code parses and validates exactly this shape, so it changes only with the code. -->
+    <EmbeddedResource Include="Claude\Resources\roadmap-schema.json" LogicalName="Roadmap.Generation.Resources.roadmap-schema.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Roadmap.Generation.Tests" />
+  </ItemGroup>
+
+</Project>
