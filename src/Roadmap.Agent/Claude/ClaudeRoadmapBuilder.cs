@@ -24,7 +24,7 @@ public sealed class ClaudeRoadmapBuilder(AnthropicClient client, IOptions<AgentO
         var parameters = new MessageCreateParams
         {
             Model = o.Model,
-            MaxTokens = 16000,
+            MaxTokens = o.MaxTokens,
             System = Prompts.BuildSystem,
             OutputConfig = new BetaOutputConfig
             {

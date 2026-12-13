@@ -73,7 +73,7 @@ public sealed class ClaudeResearcher(
         return new MessageCreateParams
         {
             Model = o.Model,
-            MaxTokens = 16000,
+            MaxTokens = o.MaxTokens,
             System = Prompts.ResearchSystem,
             OutputConfig = new BetaOutputConfig { Effort = ClaudeSupport.ParseEffort(o.Effort) },
             Tools = [webSearch],

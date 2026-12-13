@@ -54,8 +54,8 @@ public class RoadmapValidatorTests
     public void Detects_missing_steps_and_too_long_texts()
     {
         var noSteps = Node("a") with { Steps = [] };
-        var longTitle = Node("b") with { Title = new string('x', RoadmapValidator.MaxTextLength + 1) };
-        var longStep = Node("c") with { Steps = [new string('x', RoadmapValidator.MaxTextLength + 1)] };
+        var longTitle = Node("b") with { Title = new string('x', new ValidationOptions().MaxTextLength + 1) };
+        var longStep = Node("c") with { Steps = [new string('x', new ValidationOptions().MaxTextLength + 1)] };
 
         var problems = RoadmapValidator.Validate(Draft(noSteps, longTitle, longStep));
 
@@ -110,7 +110,7 @@ public class RoadmapValidatorTests
     [Fact]
     public void Small_roadmaps_are_not_shape_checked()
     {
-        Assert.Empty(RoadmapValidator.FindShapeProblems(Chain(RoadmapValidator.MinNodesForShapeCheck - 1)));
+        Assert.Empty(RoadmapValidator.FindShapeProblems(Chain(new ValidationOptions().MinNodesForShapeCheck - 1)));
     }
 
     [Fact]
@@ -119,5 +119,42 @@ public class RoadmapValidatorTests
         // "d" has two prerequisites; the deeper one ("c", depth 3) counts.
         var draft = Draft(Node("a"), Node("b", "a"), Node("c", "b"), Node("d", "a", "c"));
         Assert.Equal(4, RoadmapValidator.Depth(draft.Nodes));
+    }
+
+    [Fact]
+    public void Limits_come_from_options()
+    {
+        var draft = Draft(Node("a"), Node("b", "a"), Node("c", "a"), Node("d", "a"));
+        var tight = new ValidationOptions { MaxNodes = 3, MaxTextLength = 1 };
+
+        var problems = RoadmapValidator.Validate(draft, tight);
+
+        Assert.Contains(problems, p => p.Contains("4 nodes, expected 3 to 3"));
+        Assert.Empty(RoadmapValidator.Validate(draft));
+    }
+
+    [Fact]
+    public void Shape_check_threshold_comes_from_options()
+    {
+        var chain = Chain(5);
+        Assert.Empty(RoadmapValidator.FindShapeProblems(chain));
+        Assert.NotEmpty(RoadmapValidator.FindShapeProblems(chain, new ValidationOptions { MinNodesForShapeCheck = 5 }));
+    }
+
+    [Fact]
+    public void Defaults_match_the_previous_constants()
+    {
+        var o = new ValidationOptions();
+        Assert.Equal((3, 50, 200, 8, 500, 8, 0.6),
+            (o.MinNodes, o.MaxNodes, o.MaxTextLength, o.MaxSteps, o.MaxEstimatedHours, o.MinNodesForShapeCheck, o.MaxDepthShare));
+        Assert.Empty(o.FindConfigErrors());
+        Assert.Equal(16000, new ClaudeOptions().MaxTokens);
+    }
+
+    [Fact]
+    public void Bad_limits_are_config_errors()
+    {
+        Assert.NotEmpty(new ValidationOptions { MinNodes = 10, MaxNodes = 5 }.FindConfigErrors());
+        Assert.NotEmpty(new ValidationOptions { MaxDepthShare = 0 }.FindConfigErrors());
     }
 }

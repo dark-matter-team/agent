@@ -64,6 +64,7 @@ public sealed class RoadmapGenerator(
         DateTimeOffset? deadlineAt)
     {
         var warnings = new List<string>();
+        var limits = options.Value.Validation;
         var usage = UsageReport.Empty;
 
         // 1. Research
@@ -109,8 +110,8 @@ public sealed class RoadmapGenerator(
         //      unlikely to do better and doubles the cost. We fail with a clear error instead, and the caller
         //      can start a new generation.
         //    If the logs show that a second attempt would often help, turn this into a setting.
-        var problems = RoadmapValidator.Validate(build.Draft);
-        var shapeProblems = problems.Count == 0 ? RoadmapValidator.FindShapeProblems(build.Draft) : [];
+        var problems = RoadmapValidator.Validate(build.Draft, limits);
+        var shapeProblems = problems.Count == 0 ? RoadmapValidator.FindShapeProblems(build.Draft, limits) : [];
         if (problems.Count > 0 || shapeProblems.Count > 0)
         {
             logger.LogWarning("Roadmap failed validation ({Count}): {Problems}",
@@ -127,7 +128,7 @@ public sealed class RoadmapGenerator(
                 // No time left for the shape fix, or it failed: the first tree is valid, use it.
                 build = original;
             }
-            else if (RoadmapValidator.Validate(fixedBuild.Draft) is { Count: 0 })
+            else if (RoadmapValidator.Validate(fixedBuild.Draft, limits) is { Count: 0 })
             {
                 usage += fixedBuild.Usage;
                 build = fixedBuild;
@@ -136,18 +137,18 @@ public sealed class RoadmapGenerator(
             {
                 throw new RoadmapGenerationException(
                     "Could not build a valid roadmap: " +
-                    string.Join(" ", RoadmapValidator.Validate(fixedBuild.Draft).Take(3)), isTransient: true);
+                    string.Join(" ", RoadmapValidator.Validate(fixedBuild.Draft, limits).Take(3)), isTransient: true);
             }
             else
             {
                 // Only the shape was off and the "fix" broke the graph: keep the valid original.
                 usage += fixedBuild.Usage;
                 logger.LogWarning("The shape fix returned an invalid roadmap, keeping the first one: {Problems}",
-                    RoadmapValidator.Validate(fixedBuild.Draft));
+                    RoadmapValidator.Validate(fixedBuild.Draft, limits));
                 build = original;
             }
 
-            if (RoadmapValidator.FindShapeProblems(build.Draft).Count > 0)
+            if (RoadmapValidator.FindShapeProblems(build.Draft, limits).Count > 0)
             {
                 warnings.Add("The roadmap has few branches: it may look like a straight line.");
             }

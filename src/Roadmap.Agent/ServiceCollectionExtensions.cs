@@ -22,6 +22,18 @@ public static class ServiceCollectionExtensions
         var options = section.Get<AgentOptions>() ?? new AgentOptions();
         var provider = Providers.Normalize(options.Provider);
 
+        var configErrors = options.Validation.FindConfigErrors().ToList();
+        if (options.Claude.MaxTokens < 1)
+        {
+            configErrors.Add("Claude:MaxTokens must be positive.");
+        }
+
+        if (configErrors.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Invalid '{AgentOptions.SectionName}' settings: " + string.Join(" ", configErrors));
+        }
+
         options.OpenAICompatible.ApiKey = FirstNonEmpty(options.OpenAICompatible.ApiKey, Env("GEMINI_API_KEY"));
         options.Tavily.ApiKey = FirstNonEmpty(options.Tavily.ApiKey, Env("TAVILY_API_KEY"));
 

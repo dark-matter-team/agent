@@ -6,30 +6,16 @@ namespace Roadmap.Agent.Pipeline;
 /// <summary>
 /// Checks the graph in code. The model can make mistakes — this is where we catch them.
 /// Messages are written so they can be sent back to the model to fix.
+/// The limits come from <see cref="ValidationOptions"/> (the "Agent:Validation" config section).
 /// </summary>
 public static partial class RoadmapValidator
 {
-    public const int MinNodes = 3;
-    public const int MaxNodes = 50;
-
-    /// <summary>Matches the backend column limit for titles and checklist items.</summary>
-    public const int MaxTextLength = 200;
-    public const int MaxSteps = 8;
-
-    /// <summary>Shape check starts at this size: a 5-node roadmap cannot branch much.</summary>
-    public const int MinNodesForShapeCheck = 8;
-
-    /// <summary>
-    /// The longest chain may hold at most this share of the nodes. 12 nodes → depth up to 7.
-    /// Above it the tree looks like a line on the canvas (KNU-92).
-    /// </summary>
-    public const double MaxDepthShare = 0.6;
-
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex IdPattern();
 
-    public static IReadOnlyList<string> Validate(RoadmapDraft draft)
+    public static IReadOnlyList<string> Validate(RoadmapDraft draft, ValidationOptions? limits = null)
     {
+        var l = limits ?? ValidationOptions.Defaults;
         var problems = new List<string>();
         var nodes = draft.Nodes;
 
@@ -38,9 +24,9 @@ public static partial class RoadmapValidator
             problems.Add("The summary field is empty.");
         }
 
-        if (nodes.Count < MinNodes || nodes.Count > MaxNodes)
+        if (nodes.Count < l.MinNodes || nodes.Count > l.MaxNodes)
         {
-            problems.Add($"There are {nodes.Count} nodes, expected {MinNodes} to {MaxNodes}.");
+            problems.Add($"There are {nodes.Count} nodes, expected {l.MinNodes} to {l.MaxNodes}.");
         }
 
         var ids = new HashSet<string>();
@@ -60,21 +46,21 @@ public static partial class RoadmapValidator
             {
                 problems.Add($"Node \"{node.Id}\" has an empty title.");
             }
-            else if (node.Title.Length > MaxTextLength)
+            else if (node.Title.Length > l.MaxTextLength)
             {
-                problems.Add($"Node \"{node.Id}\" has a title longer than {MaxTextLength} characters.");
+                problems.Add($"Node \"{node.Id}\" has a title longer than {l.MaxTextLength} characters.");
             }
 
-            if (node.Steps.Count is < 1 or > MaxSteps)
+            if (node.Steps.Count < 1 || node.Steps.Count > l.MaxSteps)
             {
-                problems.Add($"Node \"{node.Id}\" has {node.Steps.Count} steps, expected 1 to {MaxSteps}.");
+                problems.Add($"Node \"{node.Id}\" has {node.Steps.Count} steps, expected 1 to {l.MaxSteps}.");
             }
-            else if (node.Steps.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > MaxTextLength))
+            else if (node.Steps.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > l.MaxTextLength))
             {
-                problems.Add($"Node \"{node.Id}\" has an empty step or a step longer than {MaxTextLength} characters.");
+                problems.Add($"Node \"{node.Id}\" has an empty step or a step longer than {l.MaxTextLength} characters.");
             }
 
-            if (node.EstimatedHours is < 0 or > 500)
+            if (node.EstimatedHours < 0 || node.EstimatedHours > l.MaxEstimatedHours)
             {
                 problems.Add($"Node \"{node.Id}\" has an unrealistic estimated_hours = {node.EstimatedHours}.");
             }
@@ -117,16 +103,17 @@ public static partial class RoadmapValidator
     /// A near-straight chain is still a valid roadmap, so this never fails a generation:
     /// the generator asks the model once to fix it and otherwise returns it with a warning.
     /// </summary>
-    public static IReadOnlyList<string> FindShapeProblems(RoadmapDraft draft)
+    public static IReadOnlyList<string> FindShapeProblems(RoadmapDraft draft, ValidationOptions? limits = null)
     {
+        var l = limits ?? ValidationOptions.Defaults;
         var nodes = draft.Nodes;
-        if (nodes.Count < MinNodesForShapeCheck)
+        if (nodes.Count < l.MinNodesForShapeCheck)
         {
             return [];
         }
 
         var depth = Depth(nodes);
-        var maxDepth = (int)Math.Floor(nodes.Count * MaxDepthShare);
+        var maxDepth = (int)Math.Floor(nodes.Count * l.MaxDepthShare);
         if (depth <= maxDepth)
         {
             return [];
