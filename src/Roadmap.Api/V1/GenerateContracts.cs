@@ -1,5 +1,5 @@
-using Roadmap.Agent.Models;
-using Roadmap.Agent.Pipeline;
+using Roadmap.Generation.Models;
+using Roadmap.Generation.Pipeline;
 
 namespace Roadmap.Api.V1;
 

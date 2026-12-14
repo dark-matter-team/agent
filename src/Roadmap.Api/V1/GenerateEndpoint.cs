@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Roadmap.Agent;
-using Roadmap.Agent.Pipeline;
+using Roadmap.Generation;
+using Roadmap.Generation.Pipeline;
 
 namespace Roadmap.Api.V1;
 

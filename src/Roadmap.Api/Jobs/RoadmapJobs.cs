@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
-using Roadmap.Agent.Models;
-using Roadmap.Agent.Pipeline;
+using Roadmap.Generation.Models;
+using Roadmap.Generation.Pipeline;
 
 namespace Roadmap.Api.Jobs;
 
@@ -75,7 +75,7 @@ public sealed class RoadmapJobStore(TimeProvider time)
 }
 
 /// <summary>
-/// Background worker: takes jobs from the queue and runs the agent pipeline.
+/// Background worker: takes jobs from the queue and runs the generation pipeline.
 /// Generation takes 1–2 minutes, so the HTTP request does not wait for it.
 /// </summary>
 public sealed class RoadmapWorker(

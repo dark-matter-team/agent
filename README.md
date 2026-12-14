@@ -47,8 +47,22 @@ curl localhost:8080/health
 | `Agent:Provider` | `OpenAICompatible` | `OpenAICompatible` (Gemini etc.), `Claude`, or `Fake`. |
 | `Agent:OpenAICompatible:Model`, `FallbackModels`, `FallbackAfterSeconds` | see `appsettings.json` | Model order; switch to the next model after 40 s without an answer. The models that answered in our runs go first (`3.5-flash`, `3.1-flash-lite`); `3.6-flash` and `3.8-flash` often return 503 or hang on the free tier. |
 | `Agent:OpenAICompatible:ApiKey`, `Agent:Tavily:ApiKey` | — | Provider keys: user secrets locally, container app secrets on Azure. Never in Git. |
+| `Agent:Claude:MaxTokens` | 16000 | Output limit per Claude request (research and build). |
+| `Agent:Validation:MinNodes`, `MaxNodes` | 3, 50 | Allowed number of nodes in a roadmap. |
+| `Agent:Validation:MaxTextLength`, `MaxSteps` | 200, 8 | Longest title / checklist item (the backend column is 200), checklist items per node. |
+| `Agent:Validation:MaxEstimatedHours` | 500 | A node estimated above this is treated as a model mistake. |
+| `Agent:Validation:MinNodesForShapeCheck`, `MaxDepthShare` | 8, 0.6 | From this size the tree must branch: the longest chain may hold at most this share of the nodes. |
+
+Invalid values (e.g. `MinNodes` above `MaxNodes`) stop the service at startup.
+
+## Projects
+- `src/Roadmap.Generation`: the AI integration: prompts (`Claude/Resources/*.md`), model providers, web research, validation, the generation pipeline.
+- `src/Roadmap.Api`: the HTTP service the backend calls.
+- `src/Roadmap.Cli`: runs a generation from the console, for prompt work.
+
+The config section is still called `Agent` (and the user secrets id `roadmap-agent-dev`), so existing Azure settings and local secrets keep working.
 
 ## Tests
 ```bash
-dotnet test RoadmapAgent.slnx
+dotnet test RoadmapGeneration.slnx
 ```

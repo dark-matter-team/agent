@@ -1,4 +1,4 @@
-﻿// Run the agent from the console — for the AI engineer: edit the prompts and see the result right away,
+﻿// Run the generation from the console — for the AI engineer: edit the prompts and see the result right away,
 // without starting the backend or the frontend.
 //
 //   dotnet run --project src/Roadmap.Cli -- --profile samples/profiles/data-engineer-from-backend.json
@@ -18,10 +18,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Roadmap.Agent;
-using Roadmap.Agent.Models;
-using Roadmap.Agent.OpenAICompatible;
-using Roadmap.Agent.Pipeline;
+using Roadmap.Generation;
+using Roadmap.Generation.Models;
+using Roadmap.Generation.OpenAICompatible;
+using Roadmap.Generation.Pipeline;
 
 // Same number format on every machine: "12,345".
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -36,10 +36,10 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory, // so appsettings.json next to the exe is found
     EnvironmentName = Environments.Development,  // loads user secrets, where the API keys live
 });
-builder.Services.AddRoadmapAgent(builder.Configuration);
+builder.Services.AddRoadmapGeneration(builder.Configuration);
 using var host = builder.Build();
 
-var options = host.Services.GetRequiredService<IOptions<AgentOptions>>().Value;
+var options = host.Services.GetRequiredService<IOptions<GenerationOptions>>().Value;
 
 if (listModels)
 {
